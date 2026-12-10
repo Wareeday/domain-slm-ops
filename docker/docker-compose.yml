@@ -1,0 +1,54 @@
+name: domain-slm-ops
+
+services:
+  redis:
+    # Redis Stack ships RediSearch (HNSW vector index). Plain redis:7 also works (brute-force fallback).
+    image: redis/redis-stack-server:latest
+    ports: ["6379:6379"]
+    volumes: [redis-data:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  ollama:
+    image: ollama/ollama:latest
+    ports: ["11434:11434"]
+    volumes: [ollama-data:/root/.ollama]
+    # GPU (requires nvidia-container-toolkit) - uncomment:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices: [{driver: nvidia, count: all, capabilities: [gpu]}]
+
+  gateway:
+    build: {context: .., dockerfile: docker/Dockerfile, target: gateway}
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      OLLAMA_BASE_URL: http://ollama:11434/v1
+    depends_on:
+      redis: {condition: service_healthy}
+      ollama: {condition: service_started}
+    ports: ["8000:8000"]
+    restart: unless-stopped
+
+  ui:
+    build: {context: .., dockerfile: docker/Dockerfile, target: ui}
+    environment:
+      GATEWAY_URL: http://gateway:8000
+    env_file:
+      - path: ../.env
+        required: false
+    volumes:
+      - ../results:/app/results:ro
+      - ../artifacts:/app/artifacts:ro
+    depends_on: [gateway]
+    ports: ["8501:8501"]
+
+volumes:
+  redis-data:
+  ollama-data:

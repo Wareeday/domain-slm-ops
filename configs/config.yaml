@@ -1,0 +1,123 @@
+# Single source of truth. ${VAR} / ${VAR:-default} are expanded from the environment (.env is auto-loaded).
+# To switch domain: change `domain`, `data` (dataset + label_map) and re-run the pipeline. Nothing else is hard-coded.
+
+project:
+  name: fin-sentiment-slm
+  version: "1.0.0"                     # becomes git tag v1.0.0 on the HF dataset + model repos
+  hf_username: ${HF_USERNAME:-your-hf-username}
+
+domain:
+  name: financial news sentiment
+  label_names: [Bearish, Bullish, Neutral]
+  system_prompt: >-
+    You are a financial markets analyst. Classify the sentiment of the given financial news
+    headline or tweet from an investor's point of view. Answer with exactly one word from:
+    {labels}.
+
+data:
+  hf_source: zeroshot/twitter-financial-news-sentiment
+  text_field: text
+  label_field: label
+  label_map: {"0": Bearish, "1": Bullish, "2": Neutral}   # source ids -> our label names
+  seed: 42
+  val_fraction: 0.10
+  test_fraction: 0.10
+  min_chars: 5
+  max_train_samples: null
+  local_dir: data/processed
+  hub_dataset_repo: ${HF_USERNAME:-your-hf-username}/fin-sentiment-slm-data
+  hub_revision: null                   # pin a dataset commit sha for reproducible training
+  private: false
+
+train:
+  base_model: unsloth/Llama-3.2-3B-Instruct       # 4-bit loaded on the fly (QLoRA)
+  chat_family: llama3                              # llama3 | chatml (Qwen) | gemma  -> see dslm/prompts.py
+  max_seq_length: 512
+  lora_r: 16
+  lora_alpha: 32
+  lora_dropout: 0.0
+  target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+  epochs: 1
+  max_steps: -1
+  learning_rate: 2.0e-4
+  per_device_batch_size: 8
+  grad_accum_steps: 2
+  warmup_ratio: 0.03
+  weight_decay: 0.01
+  lr_scheduler: linear
+  optim: adamw_8bit
+  seed: 3407
+  eval_samples: 500
+  eval_steps: 100
+  logging_steps: 10
+  output_dir: artifacts/run
+  adapter_dir: artifacts/adapter
+  report_to: none                                  # none | tensorboard | wandb
+
+export:
+  gguf_quants: [q4_k_m]                            # q8_0 / q5_k_m also possible
+  adapter_repo: ${HF_USERNAME:-your-hf-username}/fin-sentiment-slm-lora
+  gguf_repo: ${HF_USERNAME:-your-hf-username}/fin-sentiment-slm-gguf
+  license: llama3.2
+  ollama_model_name: fin-slm
+  ollama_quant: Q4_K_M
+  ollama_dir: artifacts/ollama
+
+# Every backend speaks the OpenAI chat-completions protocol (Ollama, Gemini, OpenAI, Groq, OpenRouter, vLLM...).
+# Prices are LIST prices in USD per 1M tokens so cost comparisons stay meaningful on free tiers.
+models:
+  base:
+    display_name: Base (Llama-3.2-3B-Instruct, Q4_K_M)
+    kind: local
+    base_url: ${OLLAMA_BASE_URL:-http://localhost:11434/v1}
+    model: llama3.2:3b
+    max_tokens: 8
+    concurrency: 1
+    gpu_hour_usd: ${LOCAL_GPU_HOUR_USD:-0}
+  finetuned:
+    display_name: Fine-tuned SLM (QLoRA, Q4_K_M)
+    kind: local
+    base_url: ${OLLAMA_BASE_URL:-http://localhost:11434/v1}
+    model: fin-slm
+    max_tokens: 8
+    concurrency: 1
+    logprobs: true                                 # used for confidence-based escalation when Ollama returns them
+    gpu_hour_usd: ${LOCAL_GPU_HOUR_USD:-0}
+  frontier:
+    display_name: Frontier API
+    kind: api
+    base_url: ${FRONTIER_BASE_URL:-https://generativelanguage.googleapis.com/v1beta/openai/}
+    api_key_env: GEMINI_API_KEY
+    model: ${FRONTIER_MODEL:-gemini-3.8-flash}
+    max_tokens: 64                                 # head-room: reasoning models may spend tokens before answering
+    concurrency: 2
+    rpm: ${FRONTIER_RPM:-10}
+    price_in_per_mtok: ${FRONTIER_PRICE_IN:-0.75}
+    price_out_per_mtok: ${FRONTIER_PRICE_OUT:-3.75}
+    extra_body: {}                                 # e.g. {"reasoning_effort": "low"} if your provider supports it
+
+serving:
+  default_mode: cascade                            # finetuned | base | frontier | cascade
+  max_text_chars: 4000
+  rate_limit_per_min: 120
+  cache:
+    enabled: true
+    redis_url: ${REDIS_URL:-redis://localhost:6379/0}
+    embedder: fastembed                            # fastembed | hashing (no-download fallback)
+    embedding_model: BAAI/bge-small-en-v1.5
+    similarity_threshold: 0.95
+    ttl_seconds: 604800
+    key_prefix: dslm
+    max_scan: 5000                                 # brute-force fallback when RediSearch is unavailable
+  cascade:
+    primary: finetuned
+    fallback: frontier
+    min_confidence: 0.80                           # escalate when first-token prob < this (ignored if no logprobs)
+
+benchmark:
+  contenders: [base, finetuned, frontier]
+  split: test
+  n_samples: 300
+  warmup: 2
+  output_dir: results/benchmarks
+  cascade_thresholds: [0.0, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 0.99]

@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+.venv/
+.env
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+data/processed/
+artifacts/*
+!artifacts/.gitkeep
+results/benchmarks/*
+!results/benchmarks/.gitkeep
+results/latest
+wandb/
+outputs/
+unsloth_compiled_cache/
+*.gguf
