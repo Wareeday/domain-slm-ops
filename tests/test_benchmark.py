@@ -1,5 +1,6 @@
-import pytest
 import json
+
+import pytest
 
 
 def test_benchmark_end_to_end(bench_run):
