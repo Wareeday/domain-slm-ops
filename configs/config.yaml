@@ -4,7 +4,7 @@
 project:
   name: fin-sentiment-slm
   version: "1.0.0"                     # becomes git tag v1.0.0 on the HF dataset + model repos
-  hf_username: ${HF_USERNAME:-your-hf-username}
+  hf_username: ${Wareeday:-Wareeday}
 
 domain:
   name: financial news sentiment
@@ -25,7 +25,7 @@ data:
   min_chars: 5
   max_train_samples: null
   local_dir: data/processed
-  hub_dataset_repo: ${HF_USERNAME:-your-hf-username}/fin-sentiment-slm-data
+  hub_dataset_repo: ${Wareeday:-Wareeday}/fin-sentiment-slm-data
   hub_revision: null                   # pin a dataset commit sha for reproducible training
   private: false
 
@@ -56,8 +56,8 @@ train:
 
 export:
   gguf_quants: [q4_k_m]                            # q8_0 / q5_k_m also possible
-  adapter_repo: ${HF_USERNAME:-your-hf-username}/fin-sentiment-slm-lora
-  gguf_repo: ${HF_USERNAME:-your-hf-username}/fin-sentiment-slm-gguf
+  adapter_repo: ${Wareeday:-Wareeday}/fin-sentiment-slm-lora
+  gguf_repo: ${Wareeday:-Wareeday}/fin-sentiment-slm-gguf
   license: llama3.2
   ollama_model_name: fin-slm
   ollama_quant: Q4_K_M
