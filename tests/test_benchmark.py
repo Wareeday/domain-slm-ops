@@ -1,3 +1,4 @@
+import pytest
 import json
 
 
@@ -15,7 +16,7 @@ def test_benchmark_end_to_end(bench_run):
     assert m["finetuned"]["format_compliance"] == 1.0 and m["base"]["format_compliance"] < 0.9
     assert m["base"]["invalid_rate"] > 0.15
     # cost: only the API model costs money; per-1k scaling is consistent
-    assert m["finetuned"]["cost_per_1k_usd"] == 0 and m["frontier"]["cost_per_1k_usd"] == 1.0
+    assert m["finetuned"]["cost_per_1k_usd"] == 0 and m["frontier"]["cost_per_1k_usd"] == pytest.approx(1.0)
     # significance + cascade replay
     assert "base__vs__frontier" in s["pairwise_mcnemar"]
     assert s["pairwise_mcnemar"]["base__vs__frontier"]["p_value"] < 0.05
