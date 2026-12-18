@@ -60,3 +60,16 @@ def test_cascade_replay():
     assert always["cost_per_1k_usd"] == pytest.approx(10.0)
     pts = sweep(slm, fr, L, [0.0, 0.5, 1.01])
     assert [p["escalation_rate"] for p in pts] == sorted(p["escalation_rate"] for p in pts)
+
+
+def test_classification_report_with_class_never_predicted():
+    y_true = ["A", "A", "B", "B", "C", "C"]
+    y_pred = ["A", "B", "A", "B", "A", "B"]
+    r = classification_report(y_true, y_pred, L)
+    assert r["per_class"]["C"]["support"] == 2
+    assert r["per_class"]["C"]["precision"] == 0.0
+    assert r["per_class"]["C"]["recall"] == 0.0
+    assert r["per_class"]["C"]["f1"] == 0.0
+    assert r["macro_f1"] == pytest.approx(
+        sum(r["per_class"][label]["f1"] for label in L) / len(L)
+    )
