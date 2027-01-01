@@ -32,6 +32,7 @@ class StatsStore:
         d = {(k.decode() if isinstance(k, bytes) else k): float(v) for k, v in raw.items()}
         n = d.get("requests", 0.0)
         cost, equiv = d.get("cost_usd", 0.0), d.get("frontier_equiv_usd", 0.0)
+        savings = max(0.0, equiv - cost)
         return {
             "requests": int(n),
             "cache_hits": int(d.get("cache_hits", 0)),
@@ -43,8 +44,8 @@ class StatsStore:
             "avg_latency_ms": (d.get("latency_ms_sum", 0) / n) if n else 0.0,
             "cost_usd": cost,
             "frontier_equivalent_cost_usd": equiv,
-            "savings_usd": max(0.0, equiv - cost),
-            "savings_pct": (100 * (equiv - cost) / equiv) if equiv > 0 else 0.0,
+            "savings_usd": savings,
+            "savings_pct": (100 * savings / equiv) if equiv > 0 else 0.0,
             "by_model": {k[6:]: int(v) for k, v in d.items() if k.startswith("model:")},
         }
 
